@@ -11,8 +11,9 @@ CORS(app)
 # One entry per trained model: weights file, confidence threshold,
 # and the CiviAI category that model detects.
 MODELS = [
-    {"path": "best.pt", "conf": 0.25, "category": "road_damage"},   # pothole model
-    {"path": "garbage.pt", "conf": 0.30, "category": "garbage"},    # garbage model
+    {"path": "best.pt", "conf": 0.25, "category": "road_damage"},      # pothole model
+    {"path": "garbage.pt", "conf": 0.30, "category": "garbage"},       # garbage model
+    {"path": "streetlight.pt", "conf": 0.35, "category": "streetlight"},  # streetlight model
 ]
 for m in MODELS:
     m["model"] = YOLO(m["path"])
@@ -20,6 +21,7 @@ for m in MODELS:
 LABELS = {
     "road_damage": "Road Damage / Pothole",
     "garbage": "Garbage Overflow",
+    "streetlight": "Broken Streetlight",
     "other": "Other Issue",
 }
 
