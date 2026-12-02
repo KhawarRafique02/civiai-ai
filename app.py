@@ -8,15 +8,26 @@ from ultralytics import YOLO
 app = Flask(__name__)
 CORS(app)
 
-model = YOLO("best.pt")
-CONF_THRESHOLD = 0.25
+# One entry per trained model: weights file, confidence threshold,
+# and the CiviAI category that model detects.
+MODELS = [
+    {"path": "best.pt", "conf": 0.25, "category": "road_damage"},   # pothole model
+    {"path": "garbage.pt", "conf": 0.30, "category": "garbage"},    # garbage model
+]
+for m in MODELS:
+    m["model"] = YOLO(m["path"])
 
-CLASS_TO_CATEGORY = {"pothole": "road_damage"}
-LABELS = {"road_damage": "Road Damage / Pothole", "other": "Other Issue"}
+LABELS = {
+    "road_damage": "Road Damage / Pothole",
+    "garbage": "Garbage Overflow",
+    "other": "Other Issue",
+}
+
 
 @app.route("/")
 def home():
-    return jsonify({"status": "CiviAI YOLO server running"})
+    return jsonify({"status": "CiviAI YOLO server running", "models": len(MODELS)})
+
 
 @app.route("/detect", methods=["POST"])
 def detect():
@@ -24,22 +35,32 @@ def detect():
         return jsonify({"error": "No image uploaded"}), 400
 
     image = Image.open(io.BytesIO(request.files["image"].read())).convert("RGB")
-    results = model(image, conf=CONF_THRESHOLD)
 
-    best_name, best_conf = None, 0.0
-    for box in results[0].boxes:
-        conf = float(box.conf[0])
-        if conf > best_conf:
-            best_conf = conf
-            best_name = model.names[int(box.cls[0])]
+    # Run every model and keep the single most confident detection.
+    best_category, best_conf = None, 0.0
+    for m in MODELS:
+        results = m["model"](image, conf=m["conf"], verbose=False)
+        for box in results[0].boxes:
+            conf = float(box.conf[0])
+            if conf > best_conf:
+                best_conf = conf
+                best_category = m["category"]
 
-    if best_name is None:
-        return jsonify({"category": "other", "label": LABELS["other"], "confidence": 0.0,
-                        "message": "No known issue detected. Please select the category manually."})
+    if best_category is None:
+        return jsonify({
+            "category": "other",
+            "label": LABELS["other"],
+            "confidence": 0.0,
+            "message": "No known issue detected. Please select the category manually.",
+        })
 
-    category = CLASS_TO_CATEGORY.get(best_name, "other")
-    return jsonify({"category": category, "label": LABELS.get(category, "Other Issue"),
-                    "confidence": round(best_conf, 2), "message": "Issue detected"})
+    return jsonify({
+        "category": best_category,
+        "label": LABELS[best_category],
+        "confidence": round(best_conf, 2),
+        "message": "Issue detected",
+    })
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
